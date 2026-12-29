@@ -282,13 +282,7 @@
               state.firstHintActive = false;
             }
             if (!state.level1Completed && state.separatedTotal >= state.level1Target) {
-              state.level1Completed = true;
-              state.level1Snapshot = {
-                progress: `${state.separatedTotal}/${state.level1Target}`,
-                score: state.score,
-                time: state.level1Elapsed.toFixed(1),
-              };
-              l1HudEl.classList.add("frozen");
+              completeLevel1();
             }
             state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
             rig.pulse = 1;
@@ -366,6 +360,22 @@
       l1ScoreEl.textContent = String(state.score);
       l1TimeEl.textContent = `${state.level1Elapsed.toFixed(1)}s`;
     }
+  }
+
+  function completeLevel1() {
+    state.level1Completed = true;
+    state.level1Snapshot = {
+      progress: `${state.separatedTotal}/${state.level1Target}`,
+      score: state.score,
+      time: state.level1Elapsed.toFixed(1),
+    };
+    l1HudEl.classList.add("frozen");
+    state.running = false;
+    finalStats.textContent = `Level 1 complete! Separated ${state.level1Snapshot.progress} ores · Score ${state.level1Snapshot.score} · Time ${state.level1Snapshot.time}s`;
+    finalStats.classList.remove("hidden");
+    startBtn.textContent = "PLAY AGAIN";
+    overlay.classList.remove("hidden");
+    syncHud();
   }
 
   function endGame() {
@@ -690,6 +700,10 @@
   });
 
   window.addEventListener("keydown", (evt) => {
+    if (evt.key === "r" || evt.key === "R") {
+      startSession();
+      return;
+    }
     if (["1", "2", "3", " "].includes(evt.key)) {
       if (evt.key === " ") evt.preventDefault();
       const wasDown = state.activeKeys.has(evt.key);
