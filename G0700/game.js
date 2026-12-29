@@ -46,6 +46,8 @@
     pointerRigIndex: -1,
     rigs: [],
     sparks: [],
+    guidedStage: true,
+    firstHintActive: true,
   };
 
   function createRig(index, x, y, keyLabel) {
@@ -76,6 +78,8 @@
     state.sparks = [];
     state.pointerRigIndex = -1;
     state.activeKeys.clear();
+    state.guidedStage = true;
+    state.firstHintActive = true;
 
     state.rigs = [
       createRig(0, W * 0.23, H * 0.54, "1"),
@@ -197,6 +201,9 @@
           if (hitSector === ore.type.id) {
             state.score += isExpansion ? 15 : 25;
             state.separatedTotal += 1;
+            if (state.firstHintActive) {
+              state.firstHintActive = false;
+            }
             state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
             rig.pulse = 1;
             emitSparks(hitX, hitY, ore.type.color, 10);
@@ -217,11 +224,15 @@
       }
     }
 
-    // Ambient dissonant string tension drift
-    const avgSpin = totalActiveSpin / state.rigs.length;
-    const baseDrift = (isExpansion ? 2.2 : 4.1) + (state.wave - 1) * 0.45;
-    const spinRelief = Math.min(2.6, avgSpin * 0.34);
-    state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief) * dt));
+    // Ambient dissonant string tension drift (inactive during calm guided starter stage)
+    if (state.guidedStage) {
+      state.tension = Math.max(0, Math.min(25, state.tension * 0.985));
+    } else {
+      const avgSpin = totalActiveSpin / state.rigs.length;
+      const baseDrift = (isExpansion ? 2.2 : 4.1) + (state.wave - 1) * 0.45;
+      const spinRelief = Math.min(2.6, avgSpin * 0.34);
+      state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief) * dt));
+    }
 
     // Update sparks
     for (let i = state.sparks.length - 1; i >= 0; i--) {
@@ -265,41 +276,56 @@
   }
 
   function drawBackground() {
-    // Deep workshop-space gradient
-    const bg = ctx.createRadialGradient(W * 0.5, H * 0.35, 60, W * 0.5, H * 0.5, W * 0.7);
+    // Low-contrast acoustic workshop backdrop so bright rigs pop clearly
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.28, 40, W * 0.5, H * 0.5, W * 0.72);
     if (state.phase === "expansion") {
-      bg.addColorStop(0, "#291e14");
-      bg.addColorStop(1, "#0d0a08");
+      bg.addColorStop(0, "#1c1612");
+      bg.addColorStop(1, "#090706");
     } else {
-      bg.addColorStop(0, "#142228");
-      bg.addColorStop(1, "#090c10");
+      bg.addColorStop(0, "#10191e");
+      bg.addColorStop(1, "#06080b");
     }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle stars
+    // Subtle stars through workshop skylight
     for (const s of stars) {
-      const alpha = 0.25 + 0.35 * Math.sin(state.time * 1.4 + s.twinkle);
-      ctx.fillStyle = `rgba(243, 234, 219, ${alpha.toFixed(2)})`;
+      const alpha = 0.14 + 0.18 * Math.sin(state.time * 1.2 + s.twinkle);
+      ctx.fillStyle = `rgba(220, 212, 198, ${alpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, TWO_PI);
       ctx.fill();
     }
 
-    // Acoustic workshop bench planks across bottom
+    // Muted overhead workshop lamp cones framing the 3 bench rigs
+    for (const rig of state.rigs) {
+      const cone = ctx.createLinearGradient(rig.x, 0, rig.x, rig.y + 40);
+      cone.addColorStop(0, "rgba(217, 164, 65, 0.08)");
+      cone.addColorStop(1, "rgba(217, 164, 65, 0)");
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(rig.x - 28, 0);
+      ctx.lineTo(rig.x + 28, 0);
+      ctx.lineTo(rig.x + 115, rig.y + 40);
+      ctx.lineTo(rig.x - 115, rig.y + 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Calm acoustic workshop bench planks across bottom (low contrast)
     ctx.save();
-    ctx.fillStyle = "rgba(44, 30, 19, 0.55)";
-    ctx.fillRect(0, H - 108, W, 108);
-    ctx.strokeStyle = "rgba(217, 164, 65, 0.25)";
+    ctx.fillStyle = "rgba(29, 21, 15, 0.85)";
+    ctx.fillRect(0, H - 96, W, 96);
+    ctx.strokeStyle = "rgba(180, 140, 82, 0.18)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(0, H - 108);
-    ctx.lineTo(W, H - 108);
+    ctx.moveTo(0, H - 96);
+    ctx.lineTo(W, H - 96);
     ctx.stroke();
 
     // Subtle wood grain lines
-    ctx.strokeStyle = "rgba(255, 224, 178, 0.04)";
-    for (let y = H - 96; y < H; y += 16) {
+    ctx.strokeStyle = "rgba(255, 224, 178, 0.03)";
+    for (let y = H - 84; y < H; y += 16) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(W, y + Math.sin(y) * 2);
@@ -440,6 +466,35 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawFirstHint() {
+    if (!state.running || !state.firstHintActive || !state.rigs[1]) return;
+    const rig = state.rigs[1];
+    const bob = Math.sin(state.time * 4) * 4;
+    const x = rig.x;
+    const y = rig.y - rig.collectorRadius - 32 + bob;
+
+    ctx.save();
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    const label = "HOLD [2] OR CLICK TO SPIN";
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 20;
+    const ph = 24;
+
+    ctx.fillStyle = "rgba(27, 21, 17, 0.94)";
+    ctx.strokeStyle = "#f3c46b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f3c46b";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStrings();
@@ -447,6 +502,7 @@
       drawRig(rig);
     }
     drawSparks();
+    drawFirstHint();
   }
 
   function frame(timestamp) {
