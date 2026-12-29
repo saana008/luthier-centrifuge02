@@ -37,7 +37,7 @@ body {
 }
 
 .hud {
-  width: min(960px, 100%, calc((100vh - 140px) * (960 / 540)));
+  width: min(960px, 100%, calc((100vh - 180px) * (960 / 540)));
   flex: 0 0 auto;
   display: grid;
   grid-template-columns: 1fr 1.5fr 1.5fr 0.7fr;
@@ -47,6 +47,35 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.level1-hud {
+  width: min(960px, 100%, calc((100vh - 180px) * (960 / 540)));
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 5px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  background: rgba(27, 21, 17, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.level1-hud strong {
+  color: var(--text);
+}
+
+.level1-hud.frozen {
+  border-color: #6cc47f;
+  color: #b7e4bf;
+}
+
+.level1-hud.frozen strong {
+  color: #6cc47f;
 }
 
 .hud-group {
@@ -100,7 +129,7 @@ body {
 
 .canvas-wrap {
   position: relative;
-  width: min(960px, 100%, calc((100vh - 140px) * (960 / 540)));
+  width: min(960px, 100%, calc((100vh - 180px) * (960 / 540)));
   aspect-ratio: 960 / 540;
   border-radius: 12px;
   overflow: hidden;
@@ -110,7 +139,7 @@ body {
 }
 
 .control-bar {
-  width: min(960px, 100%, calc((100vh - 140px) * (960 / 540)));
+  width: min(960px, 100%, calc((100vh - 180px) * (960 / 540)));
   flex: 0 0 auto;
   display: flex;
   align-items: center;

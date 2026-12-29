@@ -12,6 +12,11 @@
   const phaseBarEl = document.getElementById("phase-bar");
   const tensionValueEl = document.getElementById("tension-value");
   const tensionBarEl = document.getElementById("tension-bar");
+  const l1HudEl = document.getElementById("level1-hud");
+  const l1StatusEl = document.getElementById("l1-status");
+  const l1ProgressEl = document.getElementById("l1-progress");
+  const l1ScoreEl = document.getElementById("l1-score");
+  const l1TimeEl = document.getElementById("l1-time");
 
   const W = canvas.width;
   const H = canvas.height;
@@ -48,6 +53,10 @@
     sparks: [],
     guidedStage: true,
     firstHintActive: true,
+    level1Target: 6,
+    level1Elapsed: 0,
+    level1Completed: false,
+    level1Snapshot: null,
   };
 
   function createRig(index, x, y, keyLabel) {
@@ -114,6 +123,10 @@
     state.activeKeys.clear();
     state.guidedStage = true;
     state.firstHintActive = true;
+    state.level1Elapsed = 0;
+    state.level1Completed = false;
+    state.level1Snapshot = null;
+    l1HudEl.classList.remove("frozen");
 
     if (state.rigs.length === 0) {
       state.rigs = [
@@ -175,6 +188,10 @@
   function update(dt) {
     state.time += dt;
     if (!state.running) return;
+
+    if (!state.level1Completed) {
+      state.level1Elapsed += dt;
+    }
 
     // Temperature cycle: expansion <-> contraction
     state.phaseTimer += dt;
@@ -264,6 +281,15 @@
             if (state.firstHintActive) {
               state.firstHintActive = false;
             }
+            if (!state.level1Completed && state.separatedTotal >= state.level1Target) {
+              state.level1Completed = true;
+              state.level1Snapshot = {
+                progress: `${state.separatedTotal}/${state.level1Target}`,
+                score: state.score,
+                time: state.level1Elapsed.toFixed(1),
+              };
+              l1HudEl.classList.add("frozen");
+            }
             state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
             rig.pulse = 1;
             emitSparks(hitX, hitY, ore.type.color, 10);
@@ -327,6 +353,19 @@
     const tPct = Math.round(state.tension);
     tensionValueEl.textContent = `${tPct}%`;
     tensionBarEl.style.width = `${tPct}%`;
+
+    // Compact Level 1 HUD (freezes upon completion)
+    if (state.level1Completed && state.level1Snapshot) {
+      l1StatusEl.textContent = "COMPLETE";
+      l1ProgressEl.textContent = state.level1Snapshot.progress;
+      l1ScoreEl.textContent = String(state.level1Snapshot.score);
+      l1TimeEl.textContent = `${state.level1Snapshot.time}s`;
+    } else {
+      l1StatusEl.textContent = "ACTIVE";
+      l1ProgressEl.textContent = `${Math.min(state.separatedTotal, state.level1Target)}/${state.level1Target}`;
+      l1ScoreEl.textContent = String(state.score);
+      l1TimeEl.textContent = `${state.level1Elapsed.toFixed(1)}s`;
+    }
   }
 
   function endGame() {
