@@ -51,21 +51,55 @@
   };
 
   function createRig(index, x, y, keyLabel) {
-    return {
-      index,
+    const resetValue = {
       x,
       y,
-      keyLabel,
-      drumRadius: 48,
-      collectorRadius: 84,
       angle: index * 1.1,
       ringAngle: index * 0.7,
       spinVel: 0.5,
+      state: "idle", // "idle" | "selected" | "completed"
+      separatedCount: 0,
+      targetOres: 6,
+    };
+    return {
+      index,
+      keyLabel,
+      position: { x, y },
+      shape: { kind: "circle", drumRadius: 48, collectorRadius: 84 },
+      x,
+      y,
+      drumRadius: 48,
+      collectorRadius: 84,
+      angle: resetValue.angle,
+      ringAngle: resetValue.ringAngle,
+      spinVel: resetValue.spinVel,
       spinning: false,
+      state: resetValue.state,
+      separatedCount: resetValue.separatedCount,
+      targetOres: resetValue.targetOres,
+      resetValue,
       ores: [],
       spawnTimer: 0.8 + index * 0.35,
       pulse: 0,
     };
+  }
+
+  function applyRigReset(rig) {
+    const rv = rig.resetValue;
+    rig.position.x = rv.x;
+    rig.position.y = rv.y;
+    rig.x = rv.x;
+    rig.y = rv.y;
+    rig.angle = rv.angle;
+    rig.ringAngle = rv.ringAngle;
+    rig.spinVel = rv.spinVel;
+    rig.spinning = false;
+    rig.state = rv.state;
+    rig.separatedCount = rv.separatedCount;
+    rig.targetOres = rv.targetOres;
+    rig.ores = [];
+    rig.spawnTimer = 0.8 + rig.index * 0.35;
+    rig.pulse = 0;
   }
 
   function resetGame() {
@@ -81,11 +115,17 @@
     state.guidedStage = true;
     state.firstHintActive = true;
 
-    state.rigs = [
-      createRig(0, W * 0.23, H * 0.54, "1"),
-      createRig(1, W * 0.5, H * 0.36, "2"),
-      createRig(2, W * 0.77, H * 0.54, "3"),
-    ];
+    if (state.rigs.length === 0) {
+      state.rigs = [
+        createRig(0, W * 0.23, H * 0.54, "1"),
+        createRig(1, W * 0.5, H * 0.36, "2"),
+        createRig(2, W * 0.77, H * 0.54, "3"),
+      ];
+    } else {
+      for (const rig of state.rigs) {
+        applyRigReset(rig);
+      }
+    }
 
     // Seed each drum with initial mixed ores
     for (const rig of state.rigs) {
@@ -149,6 +189,13 @@
     for (const rig of state.rigs) {
       const keySpin = state.activeKeys.has(rig.keyLabel) || state.activeKeys.has(" ");
       rig.spinning = keySpin || state.pointerRigIndex === rig.index;
+      if (rig.separatedCount >= rig.targetOres) {
+        rig.state = "completed";
+      } else if (rig.spinning) {
+        rig.state = "selected";
+      } else {
+        rig.state = "idle";
+      }
 
       // Spin physics
       const spinAccel = isExpansion ? 11.5 : 8.5;
@@ -201,6 +248,10 @@
           if (hitSector === ore.type.id) {
             state.score += isExpansion ? 15 : 25;
             state.separatedTotal += 1;
+            rig.separatedCount += 1;
+            if (rig.separatedCount >= rig.targetOres) {
+              rig.state = "completed";
+            }
             if (state.firstHintActive) {
               state.firstHintActive = false;
             }
@@ -368,9 +419,15 @@
     ctx.save();
     ctx.translate(rig.x, rig.y);
 
-    // Soundboard halo glow
+    // Soundboard halo glow (distinct for idle / selected / completed)
     const halo = ctx.createRadialGradient(0, 0, 20, 0, 0, rig.collectorRadius + 30);
-    halo.addColorStop(0, rig.spinning ? "rgba(242, 169, 73, 0.22)" : "rgba(217, 164, 65, 0.08)");
+    if (rig.state === "completed") {
+      halo.addColorStop(0, "rgba(108, 196, 127, 0.28)");
+    } else if (rig.state === "selected") {
+      halo.addColorStop(0, "rgba(242, 169, 73, 0.28)");
+    } else {
+      halo.addColorStop(0, "rgba(217, 164, 65, 0.08)");
+    }
     halo.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
@@ -405,9 +462,23 @@
     ctx.beginPath();
     ctx.arc(0, 0, rig.drumRadius, 0, TWO_PI);
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = rig.spinning ? "#f3c46b" : "#7c5f3f";
+    ctx.lineWidth = rig.state === "idle" ? 2.5 : 3.5;
+    ctx.strokeStyle =
+      rig.state === "completed"
+        ? "#6cc47f"
+        : rig.state === "selected"
+          ? "#f3c46b"
+          : "#7c5f3f";
     ctx.stroke();
+
+    // Completion chime ring around outer collector when target ores separated
+    if (rig.state === "completed") {
+      ctx.strokeStyle = "rgba(108, 196, 127, 0.7)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, rig.collectorRadius + 12, 0, TWO_PI);
+      ctx.stroke();
+    }
 
     // Rotating fret spokes inside drum
     ctx.save();
