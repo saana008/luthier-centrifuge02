@@ -80,6 +80,7 @@
     level1Elapsed: 0,
     level1Completed: false,
     level1Snapshot: null,
+    resultShown: false,
     hazard: { status: "calm", timer: 0 }, // "calm" | "warning" | "active" | "recovery"
   };
 
@@ -158,6 +159,7 @@
     state.level1Elapsed = 0;
     state.level1Completed = false;
     state.level1Snapshot = null;
+    state.resultShown = false;
     state.hazard = { status: "calm", timer: 0 };
     l1HudEl.classList.remove("frozen");
     nextBtn.classList.add("hidden");
@@ -322,8 +324,13 @@
             if (state.firstHintActive) {
               state.firstHintActive = false;
             }
-            if (!state.level1Completed && state.separatedTotal >= state.level1Target) {
+            if (state.level === 1 && !state.level1Completed && state.separatedTotal >= state.level1Target) {
               completeLevel1();
+            } else if (
+              state.level === 2 &&
+              state.rigs.every((r) => r.separatedCount >= r.targetOres)
+            ) {
+              completeLevel2();
             }
             state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
             rig.pulse = 1;
@@ -422,6 +429,8 @@
   }
 
   function completeLevel1() {
+    if (state.resultShown) return;
+    state.resultShown = true;
     state.level1Completed = true;
     state.level1Snapshot = {
       progress: `${state.separatedTotal}/${state.level1Target}`,
@@ -438,6 +447,19 @@
     syncHud();
   }
 
+  function completeLevel2() {
+    if (state.resultShown) return;
+    state.resultShown = true;
+    state.running = false;
+    const totalDone = state.rigs.reduce((sum, r) => sum + r.separatedCount, 0);
+    finalStats.textContent = `Victory! All 3 Level 2 centrifuge rigs completed (${totalDone} ores) · Final Score ${state.score}`;
+    finalStats.classList.remove("hidden");
+    startBtn.textContent = "PLAY AGAIN";
+    nextBtn.classList.add("hidden");
+    overlay.classList.remove("hidden");
+    syncHud();
+  }
+
   function startLevel2() {
     clearInputs();
     state.sparks = [];
@@ -445,6 +467,7 @@
     state.wave = 2;
     state.guidedStage = false;
     state.firstHintActive = false;
+    state.resultShown = false;
     state.tension = 0;
     state.phase = "expansion";
     state.phaseTimer = 0;
@@ -469,10 +492,17 @@
   }
 
   function endGame() {
+    if (state.resultShown) return;
+    state.resultShown = true;
     state.running = false;
-    finalStats.textContent = `Route blocked by string dissonance · Score ${state.score} · Wave ${state.wave} · ${state.separatedTotal} ores separated`;
+    const reason =
+      state.hazard.status === "active"
+        ? "Route blocked: dissonant string surge hit 100% tension"
+        : "Route blocked: ambient string tension reached 100%";
+    finalStats.textContent = `${reason} · Score ${state.score} · Wave ${state.wave} · ${state.separatedTotal} ores separated`;
     finalStats.classList.remove("hidden");
     startBtn.textContent = "SPIN AGAIN";
+    nextBtn.classList.add("hidden");
     overlay.classList.remove("hidden");
   }
 
