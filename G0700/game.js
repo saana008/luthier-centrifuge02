@@ -4,6 +4,7 @@
 
   const startBtn = document.getElementById("start-btn");
   const nextBtn = document.getElementById("next-btn");
+  const muteBtn = document.getElementById("mute-btn");
   const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const finalStats = document.getElementById("final-stats");
@@ -27,6 +28,43 @@
     typeof window !== "undefined" &&
     window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Lightweight Web Audio synth with mute toggle
+  let audioCtx = null;
+  let muted = false;
+
+  function playTone(freq, duration, type = "triangle", gainVal = 0.08, delay = 0) {
+    if (muted || typeof window === "undefined") return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  function playSound(kind) {
+    if (kind === "action") playTone(260, 0.09, "triangle", 0.06);
+    else if (kind === "success") playTone(523.25, 0.14, "sine", 0.08);
+    else if (kind === "error") playTone(135, 0.16, "sawtooth", 0.05);
+    else if (kind === "warning") {
+      playTone(440, 0.12, "square", 0.04, 0);
+      playTone(392, 0.14, "square", 0.04, 0.15);
+    } else if (kind === "complete") {
+      playTone(523.25, 0.18, "triangle", 0.08, 0);
+      playTone(659.25, 0.18, "triangle", 0.08, 0.12);
+      playTone(783.99, 0.28, "triangle", 0.09, 0.24);
+    }
+  }
 
   // Separate rule configuration per level
   const LEVEL_RULES = {
@@ -339,6 +377,7 @@
             }
             state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
             rig.pulse = 1;
+            playSound("success");
             emitSparks(hitX, hitY, ore.type.color, 10);
             rig.ores.splice(i, 1);
 
@@ -353,6 +392,7 @@
             if (!state.guidedStage) {
               state.tension = Math.min(100, state.tension + 2.6);
             }
+            playSound("error");
             emitSparks(hitX, hitY, "#e05a47", 5);
           }
         }
@@ -365,7 +405,10 @@
       const limit = HAZARD_DURATIONS[state.hazard.status];
       if (state.hazard.timer >= limit) {
         state.hazard.timer -= limit;
-        if (state.hazard.status === "calm") state.hazard.status = "warning";
+        if (state.hazard.status === "calm") {
+          state.hazard.status = "warning";
+          playSound("warning");
+        }
         else if (state.hazard.status === "warning") state.hazard.status = "active";
         else if (state.hazard.status === "active") state.hazard.status = "recovery";
         else state.hazard.status = "calm";
@@ -443,6 +486,7 @@
       time: state.level1Elapsed.toFixed(1),
     };
     l1HudEl.classList.add("frozen");
+    playSound("complete");
     state.running = false;
     finalStats.textContent = `Level 1 complete! Separated ${state.level1Snapshot.progress} ores · Score ${state.level1Snapshot.score} · Time ${state.level1Snapshot.time}s`;
     finalStats.classList.remove("hidden");
@@ -455,6 +499,7 @@
   function completeLevel2() {
     if (state.resultShown) return;
     state.resultShown = true;
+    playSound("complete");
     state.running = false;
     const totalDone = state.rigs.reduce((sum, r) => sum + r.separatedCount, 0);
     finalStats.textContent = `Victory! All 3 Level 2 centrifuge rigs completed (${totalDone} ores) · Final Score ${state.score}`;
@@ -824,6 +869,7 @@
   function pulseRigSpin(rigIndex) {
     const rig = state.rigs[rigIndex];
     if (!rig || !state.running) return;
+    playSound("action");
     const isExpansion = state.phase === "expansion";
     const impulse = isExpansion ? 2.4 : 1.9;
     rig.spinVel = Math.min(9.2, rig.spinVel + impulse);
@@ -894,6 +940,12 @@
   startBtn.addEventListener("click", startSession);
   nextBtn.addEventListener("click", startLevel2);
   retryBtn.addEventListener("click", startSession);
+  muteBtn.addEventListener("click", () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? "MUTED" : "SOUND ON";
+    muteBtn.setAttribute("aria-pressed", String(muted));
+    muteBtn.classList.toggle("muted", muted);
+  });
 
   // Boot initial visual scene and single requestAnimationFrame loop
   resetGame();
