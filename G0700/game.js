@@ -1,0 +1,509 @@
+(() => {
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const startBtn = document.getElementById("start-btn");
+  const overlay = document.getElementById("overlay");
+  const finalStats = document.getElementById("final-stats");
+  const scoreEl = document.getElementById("score");
+  const waveEl = document.getElementById("wave");
+  const phaseLabelEl = document.getElementById("phase-label");
+  const phaseBarEl = document.getElementById("phase-bar");
+  const tensionValueEl = document.getElementById("tension-value");
+  const tensionBarEl = document.getElementById("tension-bar");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const TWO_PI = Math.PI * 2;
+  const PHASE_DURATION = 9.0; // seconds per expansion / contraction cycle
+
+  const ORE_TYPES = [
+    { id: 0, name: "Amber", color: "#f2a949", glow: "rgba(242,169,73,0.45)", density: 0.72, radius: 5.5 },
+    { id: 1, name: "Quartz", color: "#58c7d4", glow: "rgba(88,199,212,0.45)", density: 1.0, radius: 6.5 },
+    { id: 2, name: "Iron", color: "#d7d0c8", glow: "rgba(215,208,200,0.4)", density: 1.32, radius: 7.5 },
+  ];
+
+  // Subtle ambient starfield for the orbital acoustic workshop backdrop
+  const stars = Array.from({ length: 75 }, (_, i) => ({
+    x: (i * 197.3) % W,
+    y: (i * 113.7) % H,
+    r: 0.8 + (i % 3) * 0.6,
+    twinkle: i * 0.9,
+  }));
+
+  const state = {
+    running: false,
+    score: 0,
+    wave: 1,
+    separatedTotal: 0,
+    tension: 0, // 0..100
+    phase: "expansion", // "expansion" | "contraction"
+    phaseTimer: 0,
+    time: 0,
+    lastFrame: 0,
+    activeKeys: new Set(),
+    pointerRigIndex: -1,
+    rigs: [],
+    sparks: [],
+  };
+
+  function createRig(index, x, y, keyLabel) {
+    return {
+      index,
+      x,
+      y,
+      keyLabel,
+      drumRadius: 48,
+      collectorRadius: 84,
+      angle: index * 1.1,
+      ringAngle: index * 0.7,
+      spinVel: 0.5,
+      spinning: false,
+      ores: [],
+      spawnTimer: 0.8 + index * 0.35,
+      pulse: 0,
+    };
+  }
+
+  function resetGame() {
+    state.score = 0;
+    state.wave = 1;
+    state.separatedTotal = 0;
+    state.tension = 0;
+    state.phase = "expansion";
+    state.phaseTimer = 0;
+    state.sparks = [];
+    state.pointerRigIndex = -1;
+    state.activeKeys.clear();
+
+    state.rigs = [
+      createRig(0, W * 0.23, H * 0.54, "1"),
+      createRig(1, W * 0.5, H * 0.36, "2"),
+      createRig(2, W * 0.77, H * 0.54, "3"),
+    ];
+
+    // Seed each drum with initial mixed ores
+    for (const rig of state.rigs) {
+      for (let i = 0; i < 6; i++) {
+        spawnOre(rig);
+      }
+    }
+
+    syncHud();
+  }
+
+  function spawnOre(rig) {
+    if (rig.ores.length >= 16) return;
+    const type = ORE_TYPES[Math.floor(Math.random() * ORE_TYPES.length)];
+    const a = Math.random() * TWO_PI;
+    const dist = 6 + Math.random() * 18;
+    rig.ores.push({
+      type,
+      angle: a,
+      dist,
+      vDist: 0,
+      vAngle: (Math.random() - 0.5) * 0.8,
+    });
+  }
+
+  function emitSparks(x, y, color, count = 8) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * TWO_PI;
+      const spd = 40 + Math.random() * 110;
+      state.sparks.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        color,
+      });
+    }
+  }
+
+  function normalizeAngle(a) {
+    const m = a % TWO_PI;
+    return m < 0 ? m + TWO_PI : m;
+  }
+
+  function update(dt) {
+    state.time += dt;
+    if (!state.running) return;
+
+    // Temperature cycle: expansion <-> contraction
+    state.phaseTimer += dt;
+    if (state.phaseTimer >= PHASE_DURATION) {
+      state.phaseTimer -= PHASE_DURATION;
+      state.phase = state.phase === "expansion" ? "contraction" : "expansion";
+    }
+
+    const isExpansion = state.phase === "expansion";
+    let totalActiveSpin = 0;
+
+    for (const rig of state.rigs) {
+      const keySpin = state.activeKeys.has(rig.keyLabel) || state.activeKeys.has(" ");
+      rig.spinning = keySpin || state.pointerRigIndex === rig.index;
+
+      // Spin physics
+      const spinAccel = isExpansion ? 11.5 : 8.5;
+      const drag = isExpansion ? 1.8 : 2.35;
+      if (rig.spinning) {
+        rig.spinVel = Math.min(rig.spinVel + spinAccel * dt, 9.2);
+      } else {
+        rig.spinVel = Math.max(0.25, rig.spinVel - drag * dt);
+      }
+
+      totalActiveSpin += rig.spinVel;
+      rig.angle += rig.spinVel * dt;
+      rig.ringAngle += (isExpansion ? 0.28 : -0.42) * (1 + (state.wave - 1) * 0.08) * dt;
+      rig.pulse = Math.max(0, rig.pulse - dt * 2.5);
+
+      // Periodic ore feed
+      rig.spawnTimer -= dt * (1 + (state.wave - 1) * 0.12);
+      if (rig.spawnTimer <= 0) {
+        spawnOre(rig);
+        rig.spawnTimer = Math.max(1.1, 2.35 - state.wave * 0.12);
+      }
+
+      // Ore centrifugal separation
+      for (let i = rig.ores.length - 1; i >= 0; i--) {
+        const ore = rig.ores[i];
+        const densityFactor = isExpansion
+          ? 1.18 / ore.type.density
+          : 0.72 * ore.type.density;
+
+        const centrifugal = rig.spinVel * rig.spinVel * 1.45 * densityFactor;
+        const inwardRestoring = isExpansion ? 16 : 26;
+        ore.vDist += (centrifugal - inwardRestoring) * dt;
+        ore.vDist *= Math.pow(0.25, dt);
+        ore.dist += ore.vDist * dt;
+        ore.angle += (rig.spinVel * 0.85 + ore.vAngle) * dt;
+
+        if (ore.dist < 6) {
+          ore.dist = 6;
+          ore.vDist = Math.abs(ore.vDist) * 0.35;
+        }
+
+        // Check outer collector ring contact
+        if (ore.dist >= rig.collectorRadius - 6) {
+          const relAngle = normalizeAngle(ore.angle - rig.ringAngle);
+          const sectorSize = TWO_PI / 3;
+          const hitSector = Math.floor(relAngle / sectorSize);
+          const hitX = rig.x + Math.cos(ore.angle) * rig.collectorRadius;
+          const hitY = rig.y + Math.sin(ore.angle) * rig.collectorRadius;
+
+          if (hitSector === ore.type.id) {
+            state.score += isExpansion ? 15 : 25;
+            state.separatedTotal += 1;
+            state.tension = Math.max(0, state.tension - (isExpansion ? 2.4 : 3.2));
+            rig.pulse = 1;
+            emitSparks(hitX, hitY, ore.type.color, 10);
+            rig.ores.splice(i, 1);
+
+            const nextWave = 1 + Math.floor(state.separatedTotal / 18);
+            if (nextWave > state.wave) {
+              state.wave = nextWave;
+            }
+          } else {
+            // Bounce back inside drum and add dissonant tension
+            ore.dist = rig.drumRadius - 8;
+            ore.vDist = -42;
+            state.tension = Math.min(100, state.tension + 2.6);
+            emitSparks(hitX, hitY, "#e05a47", 5);
+          }
+        }
+      }
+    }
+
+    // Ambient dissonant string tension drift
+    const avgSpin = totalActiveSpin / state.rigs.length;
+    const baseDrift = (isExpansion ? 2.2 : 4.1) + (state.wave - 1) * 0.45;
+    const spinRelief = Math.min(2.6, avgSpin * 0.34);
+    state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief) * dt));
+
+    // Update sparks
+    for (let i = state.sparks.length - 1; i >= 0; i--) {
+      const s = state.sparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.96;
+      s.vy *= 0.96;
+      s.life -= dt;
+      if (s.life <= 0) state.sparks.splice(i, 1);
+    }
+
+    if (state.tension >= 100) {
+      endGame();
+    }
+
+    syncHud();
+  }
+
+  function syncHud() {
+    scoreEl.textContent = String(state.score);
+    waveEl.textContent = String(state.wave);
+
+    const isExp = state.phase === "expansion";
+    phaseLabelEl.textContent = isExp ? "EXPANSION" : "CONTRACTION";
+    phaseLabelEl.className = "hud-value " + (isExp ? "phase-expansion" : "phase-contraction");
+    phaseBarEl.style.width = `${Math.min(100, (state.phaseTimer / PHASE_DURATION) * 100)}%`;
+    phaseBarEl.style.backgroundColor = isExp ? "#f2a949" : "#58c7d4";
+
+    const tPct = Math.round(state.tension);
+    tensionValueEl.textContent = `${tPct}%`;
+    tensionBarEl.style.width = `${tPct}%`;
+  }
+
+  function endGame() {
+    state.running = false;
+    finalStats.textContent = `Route blocked by string dissonance · Score ${state.score} · Wave ${state.wave} · ${state.separatedTotal} ores separated`;
+    finalStats.classList.remove("hidden");
+    startBtn.textContent = "SPIN AGAIN";
+    overlay.classList.remove("hidden");
+  }
+
+  function drawBackground() {
+    // Deep workshop-space gradient
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.35, 60, W * 0.5, H * 0.5, W * 0.7);
+    if (state.phase === "expansion") {
+      bg.addColorStop(0, "#291e14");
+      bg.addColorStop(1, "#0d0a08");
+    } else {
+      bg.addColorStop(0, "#142228");
+      bg.addColorStop(1, "#090c10");
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle stars
+    for (const s of stars) {
+      const alpha = 0.25 + 0.35 * Math.sin(state.time * 1.4 + s.twinkle);
+      ctx.fillStyle = `rgba(243, 234, 219, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // Acoustic workshop bench planks across bottom
+    ctx.save();
+    ctx.fillStyle = "rgba(44, 30, 19, 0.55)";
+    ctx.fillRect(0, H - 108, W, 108);
+    ctx.strokeStyle = "rgba(217, 164, 65, 0.25)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, H - 108);
+    ctx.lineTo(W, H - 108);
+    ctx.stroke();
+
+    // Subtle wood grain lines
+    ctx.strokeStyle = "rgba(255, 224, 178, 0.04)";
+    for (let y = H - 96; y < H; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y + Math.sin(y) * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawStrings() {
+    const pairs = [
+      [0, 1],
+      [1, 2],
+      [0, 2],
+    ];
+    const tRatio = state.tension / 100;
+    const vibAmp = 1 + tRatio * 8;
+
+    for (const [aIdx, bIdx] of pairs) {
+      const a = state.rigs[aIdx];
+      const b = state.rigs[bIdx];
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      const perpX = -(b.y - a.y);
+      const perpY = b.x - a.x;
+      const len = Math.hypot(perpX, perpY) || 1;
+      const offset = Math.sin(state.time * (14 + tRatio * 34) + aIdx) * vibAmp;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(mx + (perpX / len) * offset, my + (perpY / len) * offset, b.x, b.y);
+      ctx.lineWidth = 2 + tRatio * 1.5;
+      ctx.strokeStyle = tRatio > 0.7 ? "rgba(224, 90, 71, 0.85)" : "rgba(217, 164, 65, 0.45)";
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawRig(rig) {
+    ctx.save();
+    ctx.translate(rig.x, rig.y);
+
+    // Soundboard halo glow
+    const halo = ctx.createRadialGradient(0, 0, 20, 0, 0, rig.collectorRadius + 30);
+    halo.addColorStop(0, rig.spinning ? "rgba(242, 169, 73, 0.22)" : "rgba(217, 164, 65, 0.08)");
+    halo.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.collectorRadius + 30, 0, TWO_PI);
+    ctx.fill();
+
+    // Outer collector ring (3 color-coded sectors)
+    const sectorSize = TWO_PI / 3;
+    for (let s = 0; s < 3; s++) {
+      const start = rig.ringAngle + s * sectorSize;
+      const end = start + sectorSize - 0.08;
+      ctx.beginPath();
+      ctx.arc(0, 0, rig.collectorRadius, start, end);
+      ctx.lineWidth = 10 + rig.pulse * 4;
+      ctx.strokeStyle = ORE_TYPES[s].color;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    }
+
+    // Fret-wire concentric guide rings
+    ctx.strokeStyle = "rgba(243, 234, 219, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.drumRadius + 16, 0, TWO_PI);
+    ctx.stroke();
+
+    // Inner density drum body
+    const drumGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, rig.drumRadius);
+    drumGrad.addColorStop(0, "#3b2a1c");
+    drumGrad.addColorStop(1, "#1e1610");
+    ctx.fillStyle = drumGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, rig.drumRadius, 0, TWO_PI);
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = rig.spinning ? "#f3c46b" : "#7c5f3f";
+    ctx.stroke();
+
+    // Rotating fret spokes inside drum
+    ctx.save();
+    ctx.rotate(rig.angle);
+    ctx.strokeStyle = "rgba(217, 164, 65, 0.35)";
+    ctx.lineWidth = 1.5;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TWO_PI;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * rig.drumRadius, Math.sin(a) * rig.drumRadius);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Mixed ores inside/leaving the drum
+    for (const ore of rig.ores) {
+      const ox = Math.cos(ore.angle) * ore.dist;
+      const oy = Math.sin(ore.angle) * ore.dist;
+      ctx.fillStyle = ore.type.color;
+      ctx.beginPath();
+      ctx.arc(ox, oy, ore.type.radius, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.4)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Center rosette hub + key label
+    ctx.fillStyle = "#120d09";
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, TWO_PI);
+    ctx.fill();
+    ctx.strokeStyle = "#d9a441";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f3eadb";
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(rig.keyLabel, 0, 0.5);
+
+    ctx.restore();
+  }
+
+  function drawSparks() {
+    for (const s of state.sparks) {
+      const alpha = Math.max(0, s.life / s.maxLife);
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 2.5, 0, TWO_PI);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function render() {
+    drawBackground();
+    drawStrings();
+    for (const rig of state.rigs) {
+      drawRig(rig);
+    }
+    drawSparks();
+  }
+
+  function frame(timestamp) {
+    if (!state.lastFrame) state.lastFrame = timestamp;
+    const dt = Math.min(0.05, (timestamp - state.lastFrame) / 1000);
+    state.lastFrame = timestamp;
+
+    update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function getCanvasCoords(evt) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((evt.clientX - rect.left) / rect.width) * W,
+      y: ((evt.clientY - rect.top) / rect.height) * H,
+    };
+  }
+
+  function findRigAt(x, y) {
+    for (const rig of state.rigs) {
+      if (Math.hypot(x - rig.x, y - rig.y) <= rig.collectorRadius + 16) {
+        return rig.index;
+      }
+    }
+    return -1;
+  }
+
+  canvas.addEventListener("pointerdown", (evt) => {
+    if (!state.running) return;
+    const { x, y } = getCanvasCoords(evt);
+    state.pointerRigIndex = findRigAt(x, y);
+  });
+
+  window.addEventListener("pointerup", () => {
+    state.pointerRigIndex = -1;
+  });
+
+  window.addEventListener("keydown", (evt) => {
+    if (["1", "2", "3", " "].includes(evt.key)) {
+      if (evt.key === " ") evt.preventDefault();
+      state.activeKeys.add(evt.key);
+    }
+  });
+
+  window.addEventListener("keyup", (evt) => {
+    state.activeKeys.delete(evt.key);
+  });
+
+  startBtn.addEventListener("click", () => {
+    resetGame();
+    state.running = true;
+    finalStats.classList.add("hidden");
+    overlay.classList.add("hidden");
+  });
+
+  // Boot initial visual scene and single requestAnimationFrame loop
+  resetGame();
+  requestAnimationFrame(frame);
+})();
