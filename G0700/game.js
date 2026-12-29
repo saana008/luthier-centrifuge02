@@ -208,8 +208,14 @@
 
       totalActiveSpin += rig.spinVel;
       rig.angle += rig.spinVel * dt;
-      rig.ringAngle += (isExpansion ? 0.28 : -0.42) * (1 + (state.wave - 1) * 0.08) * dt;
+      // Tutorial constraint: slower collector ring rotation in Level 1 so matching bands are readable
+      const ringSpeedFactor = state.guidedStage ? 0.65 : 1 + (state.wave - 1) * 0.08;
+      rig.ringAngle += (isExpansion ? 0.28 : -0.42) * ringSpeedFactor * dt;
       rig.pulse = Math.max(0, rig.pulse - dt * 2.5);
+
+      // Track which collector band is currently passing the top exit gate (-PI/2)
+      const gateRel = normalizeAngle(-Math.PI / 2 - rig.ringAngle);
+      rig.openCollectorBand = Math.floor(gateRel / (TWO_PI / 3));
 
       // Periodic ore feed
       rig.spawnTimer -= dt * (1 + (state.wave - 1) * 0.12);
@@ -237,15 +243,16 @@
           ore.vDist = Math.abs(ore.vDist) * 0.35;
         }
 
-        // Check outer collector ring contact
+        // Check outer collector ring contact: open only when the matching band passes
         if (ore.dist >= rig.collectorRadius - 6) {
           const relAngle = normalizeAngle(ore.angle - rig.ringAngle);
           const sectorSize = TWO_PI / 3;
           const hitSector = Math.floor(relAngle / sectorSize);
+          const bandMatches = hitSector === ore.type.id && rig.openCollectorBand === ore.type.id;
           const hitX = rig.x + Math.cos(ore.angle) * rig.collectorRadius;
           const hitY = rig.y + Math.sin(ore.angle) * rig.collectorRadius;
 
-          if (hitSector === ore.type.id) {
+          if (bandMatches) {
             state.score += isExpansion ? 15 : 25;
             state.separatedTotal += 1;
             rig.separatedCount += 1;
@@ -265,10 +272,12 @@
               state.wave = nextWave;
             }
           } else {
-            // Bounce back inside drum and add dissonant tension
+            // Collector stays closed until the matching band passes; gently return ore to drum
             ore.dist = rig.drumRadius - 8;
             ore.vDist = -42;
-            state.tension = Math.min(100, state.tension + 2.6);
+            if (!state.guidedStage) {
+              state.tension = Math.min(100, state.tension + 2.6);
+            }
             emitSparks(hitX, hitY, "#e05a47", 5);
           }
         }
