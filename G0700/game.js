@@ -24,6 +24,27 @@
   const TWO_PI = Math.PI * 2;
   const PHASE_DURATION = 9.0; // seconds per expansion / contraction cycle
 
+  // Separate rule configuration per level
+  const LEVEL_RULES = {
+    1: {
+      tempCycleEnabled: false,
+      tensionEnabled: false,
+      ringSpeedFactor: 0.65,
+      baseTensionDrift: 0,
+      wrongBandTension: 0,
+      spinReliefScale: 0,
+    },
+    2: {
+      tempCycleEnabled: true,
+      tensionEnabled: true,
+      ringSpeedFactor: 1.08,
+      baseTensionDrift: 2.2,
+      contractionTensionDrift: 4.1,
+      wrongBandTension: 2.6,
+      spinReliefScale: 0.34,
+    },
+  };
+
   const ORE_TYPES = [
     { id: 0, name: "Amber", color: "#f2a949", glow: "rgba(242,169,73,0.45)", density: 0.72, radius: 5.5 },
     { id: 1, name: "Quartz", color: "#58c7d4", glow: "rgba(88,199,212,0.45)", density: 1.0, radius: 6.5 },
@@ -197,11 +218,18 @@
       state.level1Elapsed += dt;
     }
 
-    // Temperature cycle: expansion <-> contraction
-    state.phaseTimer += dt;
-    if (state.phaseTimer >= PHASE_DURATION) {
-      state.phaseTimer -= PHASE_DURATION;
-      state.phase = state.phase === "expansion" ? "contraction" : "expansion";
+    const rules = LEVEL_RULES[state.level] || LEVEL_RULES[1];
+
+    // Temperature cycle: expansion <-> contraction (active only in Level 2)
+    if (rules.tempCycleEnabled) {
+      state.phaseTimer += dt;
+      if (state.phaseTimer >= PHASE_DURATION) {
+        state.phaseTimer -= PHASE_DURATION;
+        state.phase = state.phase === "expansion" ? "contraction" : "expansion";
+      }
+    } else {
+      state.phase = "expansion";
+      state.phaseTimer = 0;
     }
 
     const isExpansion = state.phase === "expansion";
@@ -310,14 +338,16 @@
       }
     }
 
-    // Ambient dissonant string tension drift (inactive during calm guided starter stage)
-    if (state.guidedStage) {
-      state.tension = Math.max(0, Math.min(25, state.tension * 0.985));
-    } else {
+    // Ambient dissonant string tension drift (Level 2 constraint only)
+    if (rules.tensionEnabled) {
       const avgSpin = totalActiveSpin / state.rigs.length;
-      const baseDrift = (isExpansion ? 2.2 : 4.1) + (state.wave - 1) * 0.45;
-      const spinRelief = Math.min(2.6, avgSpin * 0.34);
+      const baseDrift =
+        (isExpansion ? rules.baseTensionDrift : rules.contractionTensionDrift) +
+        (state.wave - 1) * 0.45;
+      const spinRelief = Math.min(2.6, avgSpin * rules.spinReliefScale);
       state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief) * dt));
+    } else {
+      state.tension = Math.max(0, Math.min(25, state.tension * 0.985));
     }
 
     // Update sparks
