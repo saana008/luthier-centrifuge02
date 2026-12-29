@@ -25,7 +25,7 @@
   const TWO_PI = Math.PI * 2;
   const PHASE_DURATION = 9.0; // seconds per expansion / contraction cycle
   const REDUCED_MOTION =
-    typeof window !== "undefined" &&
+    type window !== "undefined" &&
     window.matchMedia &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
