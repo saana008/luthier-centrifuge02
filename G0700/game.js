@@ -23,6 +23,10 @@
   const H = canvas.height;
   const TWO_PI = Math.PI * 2;
   const PHASE_DURATION = 9.0; // seconds per expansion / contraction cycle
+  const REDUCED_MOTION =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Separate rule configuration per level
   const LEVEL_RULES = {
@@ -201,6 +205,7 @@
   }
 
   function emitSparks(x, y, color, count = 8) {
+    if (REDUCED_MOTION) return;
     for (let i = 0; i < count; i++) {
       const a = Math.random() * TWO_PI;
       const spd = 40 + Math.random() * 110;
@@ -571,8 +576,8 @@
       [1, 2],
       [0, 2],
     ];
-    const tRatio = state.tension / 100;
-    const vibAmp = 1 + tRatio * 8;
+      const tRatio = state.tension / 100;
+      const vibAmp = REDUCED_MOTION ? 0 : 1 + tRatio * 8;
 
     for (const [aIdx, bIdx] of pairs) {
       const a = state.rigs[aIdx];
@@ -720,7 +725,7 @@
   function drawFirstHint() {
     if (!state.running || !state.firstHintActive || !state.rigs[1]) return;
     const rig = state.rigs[1];
-    const bob = Math.sin(state.time * 4) * 4;
+    const bob = REDUCED_MOTION ? 0 : Math.sin(state.time * 4) * 4;
     const x = rig.x;
     const y = rig.y - rig.collectorRadius - 32 + bob;
 
