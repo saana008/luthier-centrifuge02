@@ -80,6 +80,14 @@
     level1Elapsed: 0,
     level1Completed: false,
     level1Snapshot: null,
+    hazard: { status: "calm", timer: 0 }, // "calm" | "warning" | "active" | "recovery"
+  };
+
+  const HAZARD_DURATIONS = {
+    calm: 6.0,
+    warning: 2.0,
+    active: 3.0,
+    recovery: 3.0,
   };
 
   function createRig(index, x, y, keyLabel) {
@@ -150,6 +158,7 @@
     state.level1Elapsed = 0;
     state.level1Completed = false;
     state.level1Snapshot = null;
+    state.hazard = { status: "calm", timer: 0 };
     l1HudEl.classList.remove("frozen");
     nextBtn.classList.add("hidden");
 
@@ -338,15 +347,31 @@
       }
     }
 
-    // Ambient dissonant string tension drift (Level 2 constraint only)
+    // Ambient dissonant string tension drift + hazard cycle (Level 2 constraint only)
     if (rules.tensionEnabled) {
+      state.hazard.timer += dt;
+      const limit = HAZARD_DURATIONS[state.hazard.status];
+      if (state.hazard.timer >= limit) {
+        state.hazard.timer -= limit;
+        if (state.hazard.status === "calm") state.hazard.status = "warning";
+        else if (state.hazard.status === "warning") state.hazard.status = "active";
+        else if (state.hazard.status === "active") state.hazard.status = "recovery";
+        else state.hazard.status = "calm";
+      }
+
       const avgSpin = totalActiveSpin / state.rigs.length;
       const baseDrift =
         (isExpansion ? rules.baseTensionDrift : rules.contractionTensionDrift) +
         (state.wave - 1) * 0.45;
       const spinRelief = Math.min(2.6, avgSpin * rules.spinReliefScale);
-      state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief) * dt));
+      let hazardDelta = 0;
+      if (state.hazard.status === "active") hazardDelta = 4.5;
+      else if (state.hazard.status === "recovery") hazardDelta = -5.0;
+
+      state.tension = Math.max(0, Math.min(100, state.tension + (baseDrift - spinRelief + hazardDelta) * dt));
     } else {
+      state.hazard.status = "calm";
+      state.hazard.timer = 0;
       state.tension = Math.max(0, Math.min(25, state.tension * 0.985));
     }
 
@@ -423,6 +448,7 @@
     state.tension = 0;
     state.phase = "expansion";
     state.phaseTimer = 0;
+    state.hazard = { status: "calm", timer: 0 };
     state.running = true;
 
     // Separate Level 2 multi-node layout across acoustic benches
@@ -690,6 +716,38 @@
     ctx.restore();
   }
 
+  function drawHazardBanner() {
+    if (!state.running || state.level !== 2 || state.hazard.status === "calm") return;
+    let label = "";
+    let color = "#f3c46b";
+    if (state.hazard.status === "warning") {
+      label = "WARNING: DISSONANT STRING SURGE INCOMING";
+      color = "#f2a949";
+    } else if (state.hazard.status === "active") {
+      label = "HAZARD ACTIVE: STRING SURGE — SPIN TO COOL";
+      color = "#e05a47";
+    } else if (state.hazard.status === "recovery") {
+      label = "RECOVERY: STRINGS SETTLING";
+      color = "#6cc47f";
+    }
+    ctx.save();
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 24;
+    ctx.fillStyle = "rgba(18, 13, 9, 0.92)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(W / 2 - pw / 2, 16, pw, 26, 13);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, W / 2, 29.5);
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawStrings();
@@ -698,6 +756,7 @@
     }
     drawSparks();
     drawFirstHint();
+    drawHazardBanner();
   }
 
   function frame(timestamp) {
