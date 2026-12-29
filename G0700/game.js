@@ -243,8 +243,9 @@
           ore.vDist = Math.abs(ore.vDist) * 0.35;
         }
 
-        // Check outer collector ring contact: open only when the matching band passes
-        if (ore.dist >= rig.collectorRadius - 6) {
+        // Check outer collector ring contact using sprite bounds (dist + ore radius)
+        // Collector opens only when the matching band passes; ore.collected prevents double credit
+        if (!ore.collected && ore.dist + ore.type.radius >= rig.collectorRadius - 6) {
           const relAngle = normalizeAngle(ore.angle - rig.ringAngle);
           const sectorSize = TWO_PI / 3;
           const hitSector = Math.floor(relAngle / sectorSize);
@@ -253,6 +254,7 @@
           const hitY = rig.y + Math.sin(ore.angle) * rig.collectorRadius;
 
           if (bandMatches) {
+            ore.collected = true;
             state.score += isExpansion ? 15 : 25;
             state.separatedTotal += 1;
             rig.separatedCount += 1;
