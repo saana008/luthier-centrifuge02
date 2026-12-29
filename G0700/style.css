@@ -280,6 +280,33 @@ body {
   transform: translateY(1px);
 }
 
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.next-btn {
+  appearance: none;
+  border: 1px solid #6cc47f;
+  padding: 12px 24px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #0e1a11;
+  background: linear-gradient(135deg, #8be09c, #59b36c);
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(108, 196, 127, 0.3);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.next-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
 .final-stats {
   margin-top: 14px;
   font-size: 13px;

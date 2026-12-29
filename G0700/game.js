@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("start-btn");
+  const nextBtn = document.getElementById("next-btn");
   const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const finalStats = document.getElementById("final-stats");
@@ -51,6 +52,7 @@
     pointerRigIndex: -1,
     rigs: [],
     sparks: [],
+    level: 1,
     guidedStage: true,
     firstHintActive: true,
     level1Target: 6,
@@ -121,12 +123,14 @@
     state.sparks = [];
     state.pointerRigIndex = -1;
     state.activeKeys.clear();
+    state.level = 1;
     state.guidedStage = true;
     state.firstHintActive = true;
     state.level1Elapsed = 0;
     state.level1Completed = false;
     state.level1Snapshot = null;
     l1HudEl.classList.remove("frozen");
+    nextBtn.classList.add("hidden");
 
     if (state.rigs.length === 0) {
       state.rigs = [
@@ -374,7 +378,37 @@
     finalStats.textContent = `Level 1 complete! Separated ${state.level1Snapshot.progress} ores · Score ${state.level1Snapshot.score} · Time ${state.level1Snapshot.time}s`;
     finalStats.classList.remove("hidden");
     startBtn.textContent = "PLAY AGAIN";
+    nextBtn.classList.remove("hidden");
     overlay.classList.remove("hidden");
+    syncHud();
+  }
+
+  function startLevel2() {
+    clearInputs();
+    state.sparks = [];
+    state.level = 2;
+    state.wave = 2;
+    state.guidedStage = false;
+    state.firstHintActive = false;
+    state.tension = 0;
+    state.phase = "expansion";
+    state.phaseTimer = 0;
+    state.running = true;
+
+    // Separate Level 2 multi-node layout across acoustic benches
+    state.rigs = [
+      createRig(0, W * 0.2, H * 0.38, "1"),
+      createRig(1, W * 0.5, H * 0.62, "2"),
+      createRig(2, W * 0.8, H * 0.38, "3"),
+    ];
+    for (const rig of state.rigs) {
+      rig.targetOres = 8;
+      for (let i = 0; i < 6; i++) spawnOre(rig);
+    }
+
+    nextBtn.classList.add("hidden");
+    finalStats.classList.add("hidden");
+    overlay.classList.add("hidden");
     syncHud();
   }
 
@@ -729,10 +763,12 @@
     resetGame();
     state.running = true;
     finalStats.classList.add("hidden");
+    nextBtn.classList.add("hidden");
     overlay.classList.add("hidden");
   }
 
   startBtn.addEventListener("click", startSession);
+  nextBtn.addEventListener("click", startLevel2);
   retryBtn.addEventListener("click", startSession);
 
   // Boot initial visual scene and single requestAnimationFrame loop
