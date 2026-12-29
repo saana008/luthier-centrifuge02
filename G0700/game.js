@@ -603,10 +603,36 @@
     return -1;
   }
 
+  function pulseRigSpin(rigIndex) {
+    const rig = state.rigs[rigIndex];
+    if (!rig || !state.running) return;
+    const isExpansion = state.phase === "expansion";
+    const impulse = isExpansion ? 2.4 : 1.9;
+    rig.spinVel = Math.min(9.2, rig.spinVel + impulse);
+    rig.pulse = Math.min(1, rig.pulse + 0.45);
+
+    // Move ores outward by density using the same rule for keyboard and pointer
+    for (const ore of rig.ores) {
+      const densityFactor = isExpansion
+        ? 1.18 / ore.type.density
+        : 0.72 * ore.type.density;
+      ore.vDist += 18 * densityFactor;
+    }
+  }
+
+  function clearInputs() {
+    state.activeKeys.clear();
+    state.pointerRigIndex = -1;
+  }
+
   canvas.addEventListener("pointerdown", (evt) => {
     if (!state.running) return;
     const { x, y } = getCanvasCoords(evt);
-    state.pointerRigIndex = findRigAt(x, y);
+    const idx = findRigAt(x, y);
+    state.pointerRigIndex = idx;
+    if (idx !== -1) {
+      pulseRigSpin(idx);
+    }
   });
 
   window.addEventListener("pointerup", () => {
@@ -616,13 +642,24 @@
   window.addEventListener("keydown", (evt) => {
     if (["1", "2", "3", " "].includes(evt.key)) {
       if (evt.key === " ") evt.preventDefault();
+      const wasDown = state.activeKeys.has(evt.key);
       state.activeKeys.add(evt.key);
+      if (!wasDown && state.running) {
+        if (evt.key === "1") pulseRigSpin(0);
+        else if (evt.key === "2") pulseRigSpin(1);
+        else if (evt.key === "3") pulseRigSpin(2);
+        else if (evt.key === " ") {
+          for (const rig of state.rigs) pulseRigSpin(rig.index);
+        }
+      }
     }
   });
 
   window.addEventListener("keyup", (evt) => {
     state.activeKeys.delete(evt.key);
   });
+
+  window.addEventListener("blur", clearInputs);
 
   function startSession() {
     resetGame();
