@@ -34,7 +34,7 @@
     </header>
 
     <main class="canvas-wrap">
-      <canvas id="game-canvas" width="960" height="580" aria-label="Luthier Centrifuge Game Canvas"></canvas>
+      <canvas id="game-canvas" width="960" height="540" aria-label="Luthier Centrifuge Game Canvas"></canvas>
 
       <div id="overlay" class="overlay">
         <div class="overlay-card">
@@ -43,16 +43,20 @@
           <p class="subtitle">
             Spin the three soundboard-fret centrifuge drums to separate mixed ores into matching outer collector rings as ambient temperature cycles between <strong>Expansion</strong> and <strong>Contraction</strong>. Keep dissonant string tension below 100%.
           </p>
-          <div class="controls-hint">
-            <span><strong>Click / Hold</strong> any rig</span>
-            <span><strong>Keys 1 / 2 / 3</strong> spin rigs</span>
-            <span><strong>Space</strong> spin all briefly</span>
-          </div>
           <button id="start-btn" type="button">START SESSION</button>
           <p id="final-stats" class="final-stats hidden"></p>
         </div>
       </div>
     </main>
+
+    <footer class="control-bar" aria-label="Instructions and retry">
+      <div class="instruction-slot">
+        <span><strong>Click / Hold</strong> a rig</span>
+        <span><strong>Keys 1 / 2 / 3</strong> spin individual drums</span>
+        <span><strong>Space</strong> spin all</span>
+      </div>
+      <button id="retry-btn" class="retry-btn" type="button">RETRY</button>
+    </footer>
   </div>
 
   <script src="game.js"></script>

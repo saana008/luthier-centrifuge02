@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
 
   const startBtn = document.getElementById("start-btn");
+  const retryBtn = document.getElementById("retry-btn");
   const overlay = document.getElementById("overlay");
   const finalStats = document.getElementById("final-stats");
   const scoreEl = document.getElementById("score");
@@ -496,12 +497,15 @@
     state.activeKeys.delete(evt.key);
   });
 
-  startBtn.addEventListener("click", () => {
+  function startSession() {
     resetGame();
     state.running = true;
     finalStats.classList.add("hidden");
     overlay.classList.add("hidden");
-  });
+  }
+
+  startBtn.addEventListener("click", startSession);
+  retryBtn.addEventListener("click", startSession);
 
   // Boot initial visual scene and single requestAnimationFrame loop
   resetGame();
